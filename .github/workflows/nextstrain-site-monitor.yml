@@ -1,0 +1,38 @@
+name: nextstrain.org site monitor
+
+on:
+  schedule:
+    - cron: "11 * * * *"
+  workflow_dispatch:
+
+jobs:
+  homepage:
+    runs-on: ubuntu-latest
+    env:
+      URL: https://nextstrain.org
+      MAX_SECONDS: 5
+    steps:
+      - name: Install Playwright
+        run: npm install --no-save @playwright/test@1
+      - name: Load the page in Chrome
+        run: |
+          cat > load.spec.js <<'EOF'
+          import { test, expect } from '@playwright/test';
+
+          test.use({ channel: 'chrome' });
+
+          test('loads in time with no console errors', async ({ page }) => {
+            const errors = [];
+            page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+            page.on('pageerror', e => errors.push(e.message));
+
+            const response = await page.goto(process.env.URL, {
+              timeout: Number(process.env.MAX_SECONDS) * 1000,
+            });
+            expect(response.status()).toBe(200);
+
+            await page.waitForTimeout(3000); // catch errors logged just after load
+            expect(errors).toEqual([]);
+          });
+          EOF
+          npx playwright test --retries=1 --reporter=list
